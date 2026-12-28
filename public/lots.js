@@ -75,7 +75,32 @@ function applyWash(q, losses, lot, saleDate, rec) {
   return disallowed;
 }
 
+// Some brokers write a split, usually a reverse split that came with a new CUSIP, as two
+// transfers on one day: every share of the stock out, the new number of shares in, both
+// with no money. Read as transfers, the old purchases would vanish and the new shares
+// would cost nothing. A same-day pair like that, whose share counts differ by a split-like
+// ratio (a whole number either way, such as 12 to 1 or 1 to 2), is read as that split.
+function transfersAsSplits(events) {
+  const free = (e) => e.kind === 'TRANSFER' && !e.total && e.units;
+  const splitLike = (r) => [r, 1 / r].some((x) => x >= 1.5 && Math.abs(x - Math.round(x)) < 0.005 * x);
+  const used = new Set(), out = [];
+  for (const e of events) {
+    if (used.has(e)) continue;
+    if (free(e) && e.units < 0) {
+      const into = events.find((x) => !used.has(x) && x !== e && free(x) && x.units > 0 && x.t === e.t && x.date === e.date && splitLike(x.units / -e.units));
+      if (into) {
+        used.add(into);
+        out.push({ kind: 'SPLIT', date: e.date, t: e.t, old: -e.units, new: into.units });
+        continue;
+      }
+    }
+    out.push(e);
+  }
+  return out;
+}
+
 function rebuildLots(events, method = 'FIFO') {
+  events = transfersAsSplits(events);
   const rank = (e) => (e.kind === 'BUYSTOCK' || (e.kind === 'TRANSFER' && e.units > 0) ? 0 : e.kind === 'SPLIT' ? 1 : 2);
   const sorted = events.map((e, i) => [e, i]).sort(([a, i], [b, j]) =>
     a.date < b.date ? -1 : a.date > b.date ? 1 : rank(a) - rank(b) || i - j).map(([e]) => e);

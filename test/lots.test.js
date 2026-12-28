@@ -295,3 +295,27 @@ test('price times are New York dates, wherever the browser is', () => {
   assert.equal(nyStamp(Date.UTC(2026, 6, 6, 20, 0)), '2026-07-06 16:00', 'the close, in summer');
   assert.equal(nyDay(Date.UTC(2026, 0, 7, 3, 0)), '2026-01-06', 'still the 6th in New York');
 });
+
+test('a reverse split written as two transfers keeps the purchases and their cost', () => {
+  const ev = [
+    { kind: 'BUYSTOCK', date: '2025-09-15', t: 'RS', units: 240, total: -960, price: 4 },
+    { kind: 'BUYSTOCK', date: '2026-02-25', t: 'RS', units: 120, total: -120, price: 1 },
+    // 1-for-12: every share out, a twelfth back in, no money either way
+    { kind: 'TRANSFER', date: '2026-03-24', t: 'RS', units: -360, total: 0, price: 0 },
+    { kind: 'TRANSFER', date: '2026-03-24', t: 'RS', units: 30, total: 0, price: 0 },
+  ];
+  const { lots, splitEvents, activity } = rebuildLots(ev, 'FIFO');
+  close(total(lots.RS), 30);
+  close(lots.RS[0].sh, 20); close(lots.RS[0].c, 48);        // $4 × 12
+  close(lots.RS[1].sh, 10); close(lots.RS[1].c, 12);
+  assert.equal(splitEvents.length, 1);
+  assert.ok(!activity.some((a) => a.type === 'IN' || a.type === 'OUT'));
+
+  // shares moved between accounts on one day, not in a split ratio, stay transfers
+  const moved = rebuildLots([
+    { kind: 'BUYSTOCK', date: '2025-01-02', t: 'MV', units: 10, total: -100, price: 10 },
+    { kind: 'TRANSFER', date: '2025-06-01', t: 'MV', units: -10, total: 0, price: 0 },
+    { kind: 'TRANSFER', date: '2025-06-01', t: 'MV', units: 7, total: 0, price: 0 },
+  ], 'FIFO');
+  assert.equal(moved.splitEvents.length, 0);
+});
