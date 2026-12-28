@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- HEAD -->
+<title>Sell check · Q portfolio</title>
+<!-- STYLES -->
+</head>
+<body>
+<div class="wrap">
+
+<header class="head">
+  <div>
+    <h1>Sell check</h1>
+    <p class="sub" id="asof"></p>
+  </div>
+  <div class="lang-switch standalone"></div>
+</header>
+<p class="lede" id="problem" hidden></p>
+
+<section class="taxbar" aria-label="Your tax rates">
+  <span class="tb-h">Your tax rates</span>
+  <label class="field">Income tax bracket
+    <select id="tx-ordinary">
+      <option value="0.10">10%</option><option value="0.12">12%</option><option value="0.22">22%</option>
+      <option value="0.24">24%</option><option value="0.32">32%</option><option value="0.35">35%</option><option value="0.37">37%</option>
+    </select>
+  </label>
+  <label class="field">Long-term rate
+    <select id="tx-long"><option value="0">0%</option><option value="0.15">15%</option><option value="0.20">20%</option></select>
+  </label>
+  <label class="field">State <input id="tx-state" type="number" min="0" max="20" step="0.1" inputmode="decimal"> %</label>
+  <label class="check"><input type="checkbox" id="tx-niit"> 3.8% investment income tax</label>
+  <p class="note">Used for the tax estimates on this page and kept in this browser. Rough estimates: deductions, limits and your other gains and losses aren't counted.</p>
+</section>
+
+<section aria-labelledby="best-h">
+  <div class="card-head" style="margin-bottom:10px">
+    <div>
+      <h2 id="best-h">Best to sell now</h2>
+      <p class="note" id="best-note"></p>
+    </div>
+  </div>
+  <div class="best" id="best"></div>
+</section>
+
+<section class="tiles" aria-label="Totals">
+  <div class="tile"><div class="k">You can sell as long-term</div><div class="v" id="t-ltv"></div><div class="s" id="t-ltv-s"></div></div>
+  <div class="tile"><div class="k">Long-term profit in it</div><div class="v" id="t-ltg"></div><div class="s" id="t-ltg-s"></div></div>
+  <div class="tile"><div class="k">Estimated tax if you sold it</div><div class="v" id="t-tax"></div><div class="s" id="t-tax-s"></div></div>
+  <div class="tile"><div class="k">Short-term shares</div><div class="v" id="t-stv"></div><div class="s" id="t-stv-s"></div></div>
+  <div class="tile"><div class="k">Turns long-term in 30 days</div><div class="v" id="t-soon"></div><div class="s" id="t-soon-s"></div></div>
+</section>
+
+<section class="card" id="rank">
+  <div>
+    <h2>Which stocks to sell now</h2>
+    <p class="note" data-i18n="rank-note">Ranked by how close today's price is to the stock's all-time high. Only shares held over a year get the lower long-term rate. <b>Sell up to</b> is how many dollars you can sell with all of the profit long-term; <b>Est. tax</b> is the tax on that profit at your rates. Hover a gauge for the price and the all-time high; click a row to see every buy.</p>
+  </div>
+  <div class="legend">
+    <span><span class="meter hot" style="width:70px" aria-hidden="true"><i style="width:95%"></i><b style="left:80%"></b><b style="left:90%"></b></span>The bar fills to today's price as a share of the all-time high. The ticks mark 80% and 90%: past 90% is a sell candidate, 80–90% is near the high.</span>
+  </div>
+  <div class="scroll">
+    <table id="rank-table">
+      <thead><tr>
+        <th class="l">Stock</th><th class="l">Verdict</th><th class="l">Price vs all-time high</th>
+        <th class="l mid-only">Long-term shares</th><th>Sell up to (long-term)</th><th>Long-term profit</th><th>Est. tax</th>
+        <th class="mid-only">Short-term profit</th><th class="mid-only">Next turns long-term</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="legend">
+    <span><span class="pill p-go">Sell candidate</span> long-term gain, within 10% of its high</span>
+    <span><span class="pill p-near">Near high</span> 10–20% below its high</span>
+    <span><span class="pill p-low">Below high</span> more than 20% below</span>
+    <span><span class="pill p-loss">At a loss</span> long-term shares are below cost</span>
+    <span><span class="pill p-wait">Not yet</span> no long-term shares</span>
+  </div>
+</section>
+
+<section class="card" id="detail">
+  <div>
+    <h2 id="d-title">All your purchases</h2>
+    <p class="note">Every purchase you still own, with what you paid, and every buy and sale on the chart. Pick a stock to see just that stock and to estimate the tax on selling it.</p>
+  </div>
+  <div class="seg" id="chips" role="group" aria-label="Choose a stock"></div>
+  <div class="facts" id="d-facts"></div>
+
+  <details class="calc" id="calc">
+    <summary><h3>Estimate the tax on a sale</h3><span class="note">Type a dollar amount to see which shares would go and the tax</span></summary>
+    <div class="calc-body">
+      <p class="note">When you sell by dollar amount, your broker chooses which shares go. This shows the two most likely orders side by side, with the estimated tax at your rates.</p>
+      <div class="calc-row">
+        <label for="calc-amt">Amount to sell</label>
+        <span class="amt"><span aria-hidden="true">$</span><input id="calc-amt" type="number" min="0" step="100" inputmode="decimal"></span>
+        <button class="quick" id="calc-safe" type="button"></button>
+        <button class="quick" id="calc-all" type="button"></button>
+      </div>
+      <div class="scroll">
+        <table id="calc-table">
+          <thead><tr><th class="l"></th><th>Oldest shares first</th><th>Losses first, then long-term</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="verdict" id="calc-verdict"></p>
+      <p class="verdict" id="calc-wash" hidden></p>
+    </div>
+  </details>
+
+  <div class="legend" id="legend-all">
+    <span><span class="sw buy-lt"></span>Buy over a year ago</span>
+    <span><span class="sw buy-st"></span>Buy in the last year</span>
+    <span><span class="sw sell"></span>Sale</span>
+    <span><span class="sw cut"></span>One year ago</span>
+    <span>Buys above the line, sales below; the farther from it, the larger (each grid line is 10× the one before)</span>
+  </div>
+  <div class="legend" id="legend-one" hidden>
+    <span><span class="sw lt"></span>Long-term buy</span>
+    <span><span class="sw st"></span>Short-term buy</span>
+    <span><span class="sw ln"></span>Weekly closing price</span>
+    <span><span class="sw ath"></span>All-time high</span>
+    <span><span class="sw cut"></span>One year ago</span>
+    <span><span class="sw sell"></span>Sale</span>
+    <span>Dot size = shares bought</span>
+  </div>
+  <div class="chart" id="chart"></div>
+
+  <div class="lot-head">
+    <div>
+      <h3>Purchases and cost basis</h3>
+      <p class="note" id="d-hint"></p>
+    </div>
+    <div class="lot-tools" id="group-wrap">
+      <label class="check"><input type="checkbox" id="group"> Group by stock</label>
+      <button class="quick" id="group-all" type="button" hidden>Expand all</button>
+    </div>
+  </div>
+  <div class="tall">
+    <table id="lot-table">
+      <thead><tr>
+        <th class="l" data-k="t" id="th-t"><button type="button">Stock</button></th><th class="l" data-k="d"><button type="button">Bought</button></th><th data-k="sh"><button type="button">Shares</button></th>
+        <th data-k="c"><button type="button">Cost / share</button></th><th class="mid-only" data-k="basis"><button type="button">Cost basis</button></th>
+        <th data-k="val"><button type="button">Value now</button></th><th data-k="gain"><button type="button">Gain</button></th>
+        <th class="mid-only" data-k="gp"><button type="button">Gain %</button></th><th data-k="lt"><button type="button">Long-term from</button></th>
+        <th class="l" data-k="L"><button type="button">Status</button></th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="soon">
+  <div>
+    <h2>Turning long-term in the next 90 days</h2>
+    <p class="note" data-i18n="soon-note">If you're close to one of these dates, waiting can mean paying the long-term rate instead of your income rate. <b>Tax saved by waiting</b> is the difference on today's profit, at your rates.</p>
+  </div>
+  <div class="tall">
+    <table id="soon-table">
+      <thead><tr><th class="l">Long-term from</th><th class="l">Stock</th><th>Shares</th><th class="mid-only">Cost basis</th><th>Value now</th><th>Gain</th><th>Tax saved by waiting</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="losses">
+  <div>
+    <h2>Losses you could use</h2>
+    <p class="note" data-i18n="losses-note">Shares that are worth less than you paid. Selling them turns the loss into a deduction: it offsets gains, then up to $3,000 of other income a year, and the rest carries forward. <b>Tax it could offset</b> is the most it's worth at your rates. A loss is blocked (a wash sale) if you bought the same stock within 30 days before or after selling.</p>
+  </div>
+  <p class="note" id="loss-none" hidden>None of your shares are below what you paid.</p>
+  <div class="scroll">
+    <table id="loss-table">
+      <thead><tr><th class="l">Stock</th><th>Shares below cost</th><th>Short-term loss</th><th>Long-term loss</th><th>Tax it could offset</th><th class="l">Wash sale check</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="years">
+  <div>
+    <h2>Your sales by tax year</h2>
+    <p class="note" id="years-note"></p>
+  </div>
+  <div class="tiles" id="year-tiles"></div>
+  <div class="scroll">
+    <table id="year-table">
+      <thead><tr><th class="l">Year</th><th>Sales</th><th class="mid-only">Proceeds</th><th>Short-term gain</th><th>Long-term gain</th><th class="mid-only">Wash-sale losses not counted</th><th>Est. tax</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>How this is worked out</h2>
+  <ul class="notes">
+    <li id="n-source"></li>
+    <li id="n-method"></li>
+    <li id="n-warn" hidden></li>
+    <li id="n-wash"></li>
+    <li>Wash sale checks look only at this account's purchases of the same stock. Purchases in your other accounts (retirement accounts and a spouse's included), and of nearly identical funds, count too.</li>
+    <li data-i18n="how-long-term">A share is long-term when it's sold after the one-year anniversary of its purchase. <b>Long-term from</b> is the first day that applies.</li>
+    <li>When you sell by dollar amount, your broker picks the shares. Some sell losing shares first, then the shares with the smallest tax (usually long-term gains); others sell the oldest first, the IRS default. Your long-term shares are your oldest, so selling up to their value creates no short-term gains under either rule. After a sale, your broker's cost basis details show which shares it used.</li>
+    <li data-i18n="how-years"><b>Sales by tax year</b> come from the sales in your export, with each sale's shares split into short- and long-term. Dividends, other accounts and losses carried over from earlier years aren't included.</li>
+    <li data-i18n="how-tax"><b>Tax estimates</b> use the rates at the top: long-term gains at your long-term rate, short-term gains at your income tax bracket, plus your state rate and the 3.8% tax if you ticked it. A loss of one kind offsets a gain of the other. Deductions, limits and your other gains and losses for the year aren't counted.</li>
+    <li>Current prices and all-time highs come from Yahoo Finance when this report was made. The all-time high is the highest intraday price ever, adjusted for splits. The verdicts use simple cutoffs; being near a high doesn't predict where a price goes next.</li>
+    <li>This is a holding-period and tax estimate, not tax or investment advice.</li>
+  </ul>
+</section>
+
+</div>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script id="data" type="application/json">__DATA__</script>
+<!-- SCRIPTS -->
+</body>
+</html>

@@ -7,7 +7,7 @@ node_modules/
 public/themes.css
 public/theme-list.js
 public/report.html
-public/report.js
+public/report-template.html
 
 # Never commit real brokerage data or downloaded reports
 *.qfx
@@ -17,5 +17,5 @@ public/report.js
 !test/fixtures/*.qfx
 *.html
 !public/index.html
-!public/report-template.html
+!src/report.html
 !public/performance.html

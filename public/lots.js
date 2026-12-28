@@ -12,14 +12,15 @@ const num = (s) => (s == null || s === '' ? 0 : Number(s));
 const qfxDate = (s) => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
 const blocks = (text, tag) => text.match(new RegExp(`<${tag}>[\\s\\S]*?</${tag}>`, 'g')) || [];
 
-const { anniversary, addDays, daysBetween, sellOrder, nyStamp, t } =
+const { anniversary, addDays, daysBetween, sellOrder, nyStamp, priceAt, splitFactor, t } =
   typeof module !== 'undefined' && module.exports ? require('./shared') : window.Shared;
 
 function readQfx(text) {
   if (!/OFXHEADER|<OFX>/i.test(text.slice(0, 2000))) throw new Error(t('This doesn\'t look like a Quicken (.qfx) export.'));
   const tickers = {};
   for (const b of blocks(text, 'SECINFO')) tickers[field(b, 'UNIQUEID')] = field(b, 'TICKER');
-  const tick = (cusip) => tickers[cusip] || cusip;
+  // a share class can be written BRK/B or BRK B; it's BRK.B here
+  const tick = (cusip) => (tickers[cusip] || cusip).replace(/^([A-Z]+)[/ ]([A-Z])$/, '$1.$2');
 
   const positions = {};
   for (const b of blocks(text, 'POSSTOCK')) {
@@ -38,6 +39,9 @@ function readQfx(text) {
     const e = { kind, date: qfxDate(dt), t: tick(field(b, 'UNIQUEID')) };
     if (kind === 'SPLIT') Object.assign(e, { old: num(field(b, 'OLDUNITS')), new: num(field(b, 'NEWUNITS')) });
     else Object.assign(e, { units: num(field(b, 'UNITS')), total: num(field(b, 'TOTAL')), price: num(field(b, 'UNITPRICE')) });
+    // shares sold count as negative, however the broker signs them
+    if (kind === 'SELLSTOCK') e.units = -Math.abs(e.units);
+    if (kind === 'BUYSTOCK') e.units = Math.abs(e.units);
     events.push(e);
   }
 
@@ -116,6 +120,7 @@ function rebuildLots(events, method = 'FIFO') {
       if (held <= 0) continue;
       // some exports write OLDUNITS=0 with NEWUNITS = shares added
       const ratio = e.old === 0 ? (held + e.new) / held : e.new / e.old;
+      if (!(ratio > 0)) continue;                 // a record without its share counts
       for (const l of q) { l.sh *= ratio; l.c /= ratio; if (l.wash) l.wash = { ...l.wash, add: l.wash.add / ratio }; }
       for (const w of pending[e.t] || []) for (const p of w.losses) { p.sh *= ratio; p.loss /= ratio; }
       splitEvents.push({ t: e.t, d: e.date, ratio });
@@ -135,6 +140,7 @@ function rebuildLots(events, method = 'FIFO') {
       if (pending[e.t]) pending[e.t] = pending[e.t].filter((w) => w.until >= e.date && w.losses.length);
       lots[e.t] = q.filter((l) => l.sh > 1e-9);
       const transfer = e.kind === 'TRANSFER';
+      if (transfer && (e.estimated || !cost)) warnings.push({ kind: e.estimated ? 'estimated' : 'nocost', t: e.t, d: e.date, sh: round(e.units, 4) });
       activity.push({ d: e.date, type: transfer ? 'IN' : 'BUY', t: e.t, sh: round(e.units, 6), price: round(cost, 4), amount: transfer ? null : round(Math.abs(e.total) || e.units * e.price, 2) });
     } else {
       let need = -e.units, cost = 0;
@@ -173,7 +179,7 @@ function rebuildLots(events, method = 'FIFO') {
         }
       }
       lots[e.t] = q.filter((l) => l.sh > 1e-9);
-      if (need > 1e-4) warnings.push(`${e.t}: sold ${need.toFixed(4)} more shares than bought on ${e.date}`);
+      if (need > 1e-4) warnings.push({ kind: 'oversold', t: e.t, d: e.date, sh: round(need, 4) });
     }
   }
   for (const t of Object.keys(lots)) if (lots[t].reduce((x, l) => x + l.sh, 0) <= 1e-6) delete lots[t];
@@ -204,7 +210,7 @@ function unpriced(t, lots) {
 // no longer held and for the market benchmark (performance page).
 async function buildData(text, { method = 'FIFO', fetchQuote, fetchSeries, benchmark = 'SPY', onProgress = () => {} }) {
   const { events, positions, income } = readQfx(text);
-  const { lots, splits, warnings, splitEvents, realized, activity, washSales } = rebuildLots(events, method);
+  let { lots, splits, warnings, splitEvents, realized, activity, washSales } = rebuildLots(events, method);
   const tickers = Object.keys(lots).sort();
   if (!tickers.length) throw new Error(t('No open stock positions were found in this export. If the shares were transferred out, export the account they moved to.'));
 
@@ -231,6 +237,17 @@ async function buildData(text, { method = 'FIFO', fetchQuote, fetchSeries, bench
   const [quotes, histories, b] = await Promise.all([quotesJob, historyJob, benchJob]);
   if (quotes.every((q) => q.error)) throw quotes[0].error;
 
+  // Shares moved in from another account come without their cost. The price that week
+  // stands in for it: at $0, their whole value would count as gain.
+  const costless = events.filter((e) => e.kind === 'TRANSFER' && e.units > 0 && !e.total && !e.price);
+  for (const e of costless) {
+    const found = lots[e.t] ? quotes[tickers.indexOf(e.t)] : histories[closed.indexOf(e.t)];
+    const px = priceAt(found?.series, e.date);
+    // series are in today's units
+    if (px) Object.assign(e, { price: px * splitFactor(splitEvents, e.t, e.date, true), estimated: true });
+  }
+  if (costless.some((e) => e.estimated)) ({ lots, splits, warnings, splitEvents, realized, activity, washSales } = rebuildLots(events, method));
+
   const stocks = {};
   let asof = null;
   for (const [i, t] of tickers.entries()) {
@@ -249,11 +266,13 @@ async function buildData(text, { method = 'FIFO', fetchQuote, fetchSeries, bench
   }
 
   // weekly prices for stocks you no longer own, and for the market to compare with
-  const history = {}, bench = {}, benchDay = {};
+  const history = {}, bench = {}, benchDay = {}, benchYearEnds = {};
+  const yearEnds = Object.fromEntries(tickers.map((t, i) => [t, quotes[i].yearEnds || {}]));
   if (fetchSeries) {
-    closed.forEach((t, i) => { history[t] = histories[i].error ? [] : histories[i].series; }); // e.g. delisted
+    closed.forEach((t, i) => { history[t] = histories[i].error ? [] : histories[i].series; yearEnds[t] = histories[i].yearEnds || {}; }); // e.g. delisted
     bench[benchmark] = b.series;
     benchDay[benchmark] = b.dayChange;
+    benchYearEnds[benchmark] = b.yearEnds || {};
   }
   onProgress({ step: 'prices', done: total, total });
 
@@ -262,7 +281,7 @@ async function buildData(text, { method = 'FIFO', fetchQuote, fetchSeries, bench
     asof: formatAsof(asof), stocks,
     activity, realized, splitEvents, washSales,
     income: income.filter((i) => owned.has(i.t)).map((i) => ({ ...i, amount: Math.round(i.amount * 100) / 100 })),
-    history, bench, benchDay,
+    history, bench, benchDay, yearEnds, benchYearEnds,
     meta: { method, splits, mismatches, warnings },
   };
 }
@@ -272,6 +291,17 @@ const priceHistoryStart = (days) => addDays([...days].sort()[0].slice(0, 8) + '0
 
 // The time of the newest price, in New York time.
 const formatAsof = (ts) => nyStamp(ts * 1000);
+
+// The comparison indexes with their new prices; one whose lookup failed keeps the old ones.
+function withBenches(data, names, found) {
+  const bench = { ...data.bench }, benchDay = { ...data.benchDay }, benchYearEnds = { ...data.benchYearEnds };
+  names.forEach((b, i) => {
+    const r = found[i];
+    if (!r || r.error) return;
+    bench[b] = r.series; benchDay[b] = r.dayChange; benchYearEnds[b] = r.yearEnds || {};
+  });
+  return { bench, benchDay, benchYearEnds };
+}
 
 // New prices for a saved result: the purchases stay as they are, only prices change.
 async function refreshPrices(data, { fetchQuote, fetchSeries, onProgress = () => {} }) {
@@ -302,16 +332,16 @@ async function refreshPrices(data, { fetchQuote, fetchSeries, onProgress = () =>
     const { noPrice, ...kept } = data.stocks[t];
     stocks[t] = { ...kept, name: q.name, price: q.price, prevClose: q.prevClose ?? null, ath: q.ath, athDate: q.athDate, series: q.series };
   }
-  const history = { ...data.history }, bench = { ...data.bench }, benchDay = { ...data.benchDay };
-  closed.forEach((t, i) => { if (histories[i] && !histories[i].error) history[t] = histories[i].series; });
-  benches.forEach((b, i) => { const r = benchSeries[i]; if (r && !r.error) { bench[b] = r.series; benchDay[b] = r.dayChange; } });
+  const history = { ...data.history }, yearEnds = { ...data.yearEnds };
+  tickers.forEach((t, i) => { if (quotes[i].yearEnds) yearEnds[t] = quotes[i].yearEnds; });
+  closed.forEach((t, i) => { if (histories[i] && !histories[i].error) { history[t] = histories[i].series; yearEnds[t] = histories[i].yearEnds || {}; } });
   onProgress({ step: 'prices', done: total, total });
-  return { ...data, asof: formatAsof(asof), stocks, history, bench, benchDay };
+  return { ...data, asof: formatAsof(asof), stocks, history, yearEnds, ...withBenches(data, benches, benchSeries) };
 }
 
 // A lighter update for automatic refreshes: one lookup per stock held (today's price and
 // weekly history) plus the comparison indexes. All-time highs only move up, to today's price.
-async function updatePrices(data, { fetchLatest, fetchSeries, onProgress = () => {} }) {
+async function updatePrices(data, { fetchLatest, fetchQuote, fetchSeries, now = Date.now(), onProgress = () => {} }) {
   const tickers = Object.keys(data.stocks).sort();
   const benches = Object.keys(data.bench || {});
   const days = data.activity?.length ? data.activity.map((a) => a.d) : tickers.flatMap((t) => data.stocks[t].lots.map((l) => l.d));
@@ -321,9 +351,12 @@ async function updatePrices(data, { fetchLatest, fetchSeries, onProgress = () =>
   const step = (ticker) => onProgress({ step: 'prices', done: ++done, total, ticker });
   onProgress({ step: 'prices', done: 0, total });
   const lookup = (list, fn) => pool(list, async (t) => { const r = await attempt(() => fn(t)); step(t); return r; });
+  // the first update of a new year also gets last year's closing price, once
+  const lastYear = String(nyStamp(now).slice(0, 4) - 1);
+  const lacksYearEnd = (t) => fetchQuote && !data.yearEnds?.[t]?.[lastYear] && data.stocks[t].series[0]?.[0] <= `${lastYear}-12-31`;
   const [latest, benchSeries] = await Promise.all([
     // a stock with no price stays as it is until the next full refresh
-    lookup(tickers, (t) => (data.stocks[t].noPrice ? Promise.reject(new Error('no price')) : fetchLatest(t, since))),
+    lookup(tickers, (t) => (data.stocks[t].noPrice ? Promise.reject(new Error('no price')) : lacksYearEnd(t) ? fetchQuote(t, since) : fetchLatest(t, since))),
     lookup(benches, (b) => fetchSeries(b, since, true)),
   ]);
   if (latest.every((q) => q.error)) throw latest.find((q, i) => !data.stocks[tickers[i]].noPrice)?.error || latest[0].error;
@@ -336,10 +369,10 @@ async function updatePrices(data, { fetchLatest, fetchSeries, onProgress = () =>
     stocks[t] = { ...s, price: q.price, prevClose: q.prevClose ?? null, series: q.series,
       ath: high ? q.price : s.ath, athDate: high ? formatAsof(q.time).slice(0, 7) : s.athDate };
   }
-  const bench = { ...data.bench }, benchDay = { ...data.benchDay };
-  benches.forEach((b, i) => { const r = benchSeries[i]; if (!r.error) { bench[b] = r.series; benchDay[b] = r.dayChange; } });
+  const yearEnds = { ...data.yearEnds };
+  tickers.forEach((t, i) => { if (latest[i].yearEnds) yearEnds[t] = latest[i].yearEnds; });
   onProgress({ step: 'prices', done: total, total });
-  return { ...data, asof: formatAsof(asof), stocks, bench, benchDay };
+  return { ...data, asof: formatAsof(asof), stocks, yearEnds, ...withBenches(data, benches, benchSeries) };
 }
 
 const api = { readQfx, rebuildLots, buildData, refreshPrices, updatePrices, priceHistoryStart, pool, sellOrder, anniversary, addDays };

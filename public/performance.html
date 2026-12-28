@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <script src="theme-boot.js?v=267d7adeeb"></script>
 <link rel="stylesheet" href="themes.css?v=6b52a00c54">
-<link rel="stylesheet" href="base.css?v=8fc90d4239">
+<link rel="stylesheet" href="base.css?v=69e540c206">
 <link rel="stylesheet" href="picker.css?v=b6e1d7651f">
 <link rel="stylesheet" href="web.css?v=6bd19fcf9e">
 <link rel="stylesheet" href="perf.css?v=c4c1f4f3b8">
@@ -101,7 +101,7 @@
       <h2 class="vh" id="changes-h">Your gains</h2>
       <div class="changes">
         <div class="chg"><div class="k" id="c-day-k">Today</div><div class="v" id="c-day"></div><div class="s" id="c-day-s"></div></div>
-        <div class="chg"><div class="k">Last week</div><div class="v" id="c-week"></div><div class="s" id="c-week-s"></div></div>
+        <div class="chg"><div class="k">This week</div><div class="v" id="c-week"></div><div class="s" id="c-week-s"></div></div>
         <div class="chg"><div class="k">This year</div><div class="v" id="c-ytd"></div><div class="s" id="c-ytd-s"></div></div>
         <div class="chg">
           <div class="k"><label for="years" id="years-last">Last</label> <input id="years" type="number" min="0.5" max="50" step="0.5" value="3" inputmode="decimal" aria-describedby="c-years-s"> <span id="years-unit">years</span></div>
@@ -218,8 +218,8 @@
       <ul class="notes">
         <li data-i18n="how-value"><b>Value</b> is each week's shares times that week's closing price, adjusted for splits; the last point uses today's prices. Cash in your account isn't included, only stocks.</li>
         <li data-i18n="how-put-in"><b>Put in</b> is what you spent on buys minus what you got from sales. Buys paid for with dividends count as money put in, and the dividends count as gain, so nothing is counted twice.</li>
-        <li data-i18n="how-market"><b>The same money in the market</b> buys the index with each purchase's dollars on the same day and sells it with each sale's dollars. Index prices include reinvested dividends. This is the fairest "what if": the same amounts, at the same times.</li>
-        <li data-i18n="how-return"><b>Return (%)</b> is time-weighted: it shows how your picks grew, ignoring when you added money, so it's the right number to compare with an index. <b>Your yearly return</b> is money-weighted: what your actual timing earned, per year.</li>
+        <li data-i18n="how-market"><b>The same money in the market</b> buys the index with each purchase's dollars on the same day and sells it with each sale's dollars, as far as the money there goes. Index prices include reinvested dividends. This is the fairest "what if": the same amounts, at the same times.</li>
+        <li data-i18n="how-return"><b>Return (%)</b> is time-weighted: it shows how your picks grew, ignoring when you added money (shares count from the first week's close after you buy them), so it's the right number to compare with an index. <b>Your yearly return</b> is money-weighted: what your actual timing earned, per year.</li>
         <li data-i18n="how-drop"><b>Largest drop</b> is the biggest fall from a previous high in the time-weighted return.</li>
         <li>Prices come from Yahoo Finance. A stock that's no longer listed uses the prices you traded at.</li>
         <li>This is a record of past results, not tax or investment advice.</li>
@@ -229,16 +229,17 @@
 </div>
 <div class="tip" id="tip" hidden></div>
 
-<script src="i18n.js?v=e1b55bca12"></script>
+<script src="i18n.js?v=f47352f8ca"></script>
 <script src="theme-list.js?v=8b38271884"></script>
-<script src="web.js?v=578cac38e6"></script>
-<script src="shared.js?v=6bf5cc7c08"></script>
-<script src="lots.js?v=80a225eeb9"></script>
-<script src="prices.js?v=1a2c85a74f"></script>
-<script src="perf-calc.js?v=3f80850975"></script>
+<script src="web.js?v=b3ba3e8681"></script>
+<script src="shared.js?v=695bb3d554"></script>
+<script src="lots.js?v=6c9a279a43"></script>
+<script src="prices.js?v=7c89e478ae"></script>
+<script src="perf-calc.js?v=04220a369a"></script>
 <script src="market.js?v=b7eb315df0"></script>
-<script src="toolbar.js?v=0c086bd0a7"></script>
-<script src="perf.js?v=36fa4370ec"></script>
-<script src="share.js?v=7f29d4863f"></script>
+<script src="toolbar.js?v=91571c0c96"></script>
+<script src="treemap.js?v=2710384d88"></script>
+<script src="perf.js?v=5b3c6c345c"></script>
+<script src="share.js?v=654f42718b"></script>
 </body>
 </html>

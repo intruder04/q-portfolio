@@ -4,6 +4,9 @@
 export const PRICE_HOST = 'query1.finance.yahoo.com';
 
 const TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/;
+
+// Yahoo writes a share class with a dash: BRK-B for BRK.B.
+export const yahooSymbol = (symbol) => symbol.replace(/^([A-Z]+)\.([A-Z])$/, '$1-$2');
 // range/interval pairs: monthly bars for the all-time high, weekly bars for history
 // (5 years, or longer when your first purchase is older than that)
 const RANGES = new Set(['max/1mo', '5y/1wk', '10y/1wk', 'max/1wk']);

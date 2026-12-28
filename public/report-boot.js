@@ -7,6 +7,6 @@
 
   document.getElementById('data').textContent = JSON.stringify(data);
   const s = document.createElement('script');
-  s.src = 'report.js?v=bc79a8ae61';
+  s.src = 'report.js?v=39b3d1be86';
   document.body.appendChild(s);
 })();

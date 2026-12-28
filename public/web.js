@@ -217,9 +217,19 @@
 
   document.querySelectorAll('.theme-picker').forEach((host, n) => pickers.push(buildPicker(host, n)));
 
+  const saveResult = (data) => write(RESULT, JSON.stringify(data));
+  const loadResult = () => { try { return JSON.parse(read(RESULT) || 'null'); } catch { return null; } };
+  // Saves `change(saved)` over the saved result, if that still comes from the upload `data`
+  // did. While a page was looking up prices or sectors, another tab may have opened a
+  // different file or forgotten the result; false then, and nothing is saved.
+  function updateResult(data, change) {
+    const saved = loadResult();
+    if (!saved || JSON.stringify(saved.activity) !== JSON.stringify(data.activity)) return false;
+    return saveResult(change(saved));
+  }
+
   window.TLV = {
-    saveResult: (data) => write(RESULT, JSON.stringify(data)),
-    loadResult: () => { try { return JSON.parse(read(RESULT) || 'null'); } catch { return null; } },
+    saveResult, loadResult, updateResult,
     hasResult: () => read(RESULT) != null,
     forgetResult: () => remove(RESULT),
     theme: () => document.documentElement.getAttribute('data-theme'),

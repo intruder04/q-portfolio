@@ -9,12 +9,9 @@ const path = require('node:path');
 const { RU } = require('../public/i18n.js');
 
 const dir = path.join(__dirname, '..', 'public');
-const GENERATED = new Set(['report.js', 'i18n.js', 'theme-list.js']);
 const sources = readdirSync(dir)
-  .filter((f) => (f.endsWith('.js') && !GENERATED.has(f)) || f === 'report-template.html')
-  .map((f) => [f, readFileSync(path.join(dir, f), 'utf8')
-    // the template's copies of shared.js and i18n.js are checked as their own files
-    .replace(/\/\* (SHARED|I18N):BEGIN \*\/[\s\S]*?\/\* \1:END \*\//g, '')]);
+  .filter((f) => f.endsWith('.js') && f !== 'i18n.js' && f !== 'theme-list.js')
+  .map((f) => [f, readFileSync(path.join(dir, f), 'utf8')]);
 
 const STR = String.raw`'((?:[^'\\]|\\.)*)'`;
 const unescape = (s) => s.replace(/\\(.)/g, '$1');
@@ -43,8 +40,7 @@ test('Russian keeps the same placeholders', () => {
 });
 
 test('every data-i18n block has a Russian version', () => {
-  const pages = ['index.html', 'performance.html', 'report-template.html']
-    .map((f) => readFileSync(path.join(dir, f), 'utf8').replace(/\/\* (SHARED|I18N):BEGIN \*\/[\s\S]*?\/\* \1:END \*\//g, '')).join('\n');
+  const pages = ['index.html', 'performance.html', '../src/report.html'].map((f) => readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const ids = [...pages.matchAll(/data-i18n="([\w-]+)"/g)].map((m) => m[1]);
   assert.ok(ids.length > 10);
   assert.deepEqual(ids.filter((id) => !(`#${id}` in RU)), []);

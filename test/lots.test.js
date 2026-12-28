@@ -319,3 +319,66 @@ test('a reverse split written as two transfers keeps the purchases and their cos
   ], 'FIFO');
   assert.equal(moved.splitEvents.length, 0);
 });
+
+test('shares moved in without a cost take that week\'s price, and say so', async () => {
+  const file = `OFXHEADER:100
+<OFX><SECLIST><STOCKINFO><SECINFO><SECID><UNIQUEID>1</SECID><TICKER>MOV</SECINFO></STOCKINFO></SECLIST>
+<TRANSFER><INVTRAN><DTTRADE>20260113</INVTRAN><SECID><UNIQUEID>1</SECID><UNITS>10<UNITPRICE>0</TRANSFER>
+<SPLIT><INVTRAN><DTTRADE>20260202</INVTRAN><SECID><UNIQUEID>1</SECID><OLDUNITS>1<NEWUNITS>2</SPLIT></OFX>`;
+  // today's units: $25 then, which was $50 a share before the 2-for-1 split
+  const fetchQuote = async () => ({ name: 'M', price: 30, ath: 30, athDate: '2026-02', series: [['2026-01-12', 25], ['2026-02-09', 30]], time: 1770000000 });
+  const data = await buildData(file, { fetchQuote });
+  close(data.stocks.MOV.lots[0].sh, 20); close(data.stocks.MOV.lots[0].c, 25);
+  assert.deepEqual(data.meta.warnings, [{ kind: 'estimated', t: 'MOV', d: '2026-01-13', sh: 10 }]);
+  // no price either: the cost stays 0, with a different warning
+  const bare = await buildData(file, { fetchQuote: async () => ({ ...(await fetchQuote()), series: [] }) });
+  assert.equal(bare.meta.warnings[0].kind, 'nocost');
+});
+
+test('reads sales signed either way, and share classes however they are written', () => {
+  const { events } = readQfx(`OFXHEADER:100
+<OFX><SECINFO><SECID><UNIQUEID>1</SECID><TICKER>BRK/B</SECINFO>
+<SELLSTOCK><DTTRADE>20260202<UNIQUEID>1
+<UNITS>4<UNITPRICE>15<TOTAL>60</SELLSTOCK></OFX>`);
+  assert.equal(events[0].units, -4); assert.equal(events[0].t, 'BRK.B');
+});
+
+test('Yahoo gets share classes with a dash', async () => {
+  const { yahooSymbol } = await import('../src/chart.mjs');
+  assert.equal(yahooSymbol('BRK.B'), 'BRK-B');
+  assert.equal(yahooSymbol('AAPL'), 'AAPL');
+});
+
+test('the first automatic update of a year also gets last year\'s closing price', async () => {
+  const stock = { name: 'A', price: 1, ath: 5, athDate: '2025-01', series: [['2025-06-02', 1]], lots: [{ d: '2025-06-02', sh: 1, c: 1 }] };
+  const data = { asof: '2025-12-31 16:00', stocks: { A: stock }, bench: {}, yearEnds: { A: { 2024: 1 } } };
+  const calls = [];
+  const get = (kind, more) => async () => { calls.push(kind); return { price: 2, series: [['2025-06-02', 1]], time: 1767400000, ...more }; };
+  const io = { now: Date.parse('2026-01-02T18:00:00Z'), fetchLatest: get('light', {}), fetchQuote: get('full', { yearEnds: { 2025: 3 } }), fetchSeries: async () => ({}) };
+  const next = await updatePrices(data, io);
+  assert.equal(next.yearEnds.A[2025], 3);
+  await updatePrices(next, io);
+  assert.deepEqual(calls, ['full', 'light']);
+});
+
+test('year-end closes come from monthly bars only, for years that are over', async () => {
+  const at = (d) => Date.parse(`${d}T05:00:00Z`) / 1000;
+  const answer = (days, closes, dataGranularity) => ({
+    meta: { regularMarketPrice: 9, regularMarketTime: at(days[days.length - 1]), dataGranularity },
+    timestamp: days.map(at), indicators: { quote: [{ close: closes, high: closes }] },
+  });
+  let monthly;
+  const was = { window: global.window, fetch: global.fetch };
+  global.window = { Shared: require('../public/shared') };
+  global.fetch = async (url) => ({ ok: true, json: async () => (/interval=1mo/.test(url) ? monthly : answer(['2024-11-04', '2024-12-30'], [5, 7], '1wk')) });
+  try {
+    require('../public/prices');
+    const year = new Date().getUTCFullYear();
+    monthly = answer(['2023-12-01', '2024-12-01', '2025-01-01', `${year}-12-01`], [4, 6, 8, 9], '1mo');
+    const q = await window.Prices.fetchQuote('AAA', '2024-11-01');
+    assert.deepEqual(q.yearEnds, { 2024: 6 });
+    assert.deepEqual(q.series, [['2024-11-04', 5], ['2024-12-30', 7]]);
+    monthly = answer(['2024-12-01', '2025-03-01'], [6, 8], '3mo');
+    assert.deepEqual((await window.Prices.fetchQuote('AAA', '2024-11-01')).yearEnds, {});
+  } finally { Object.assign(global, was); }
+});

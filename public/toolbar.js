@@ -7,10 +7,7 @@
 
   const status = document.getElementById('wb-status');
   const say = (text) => { status.textContent = text; };
-  const pref = {
-    get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-    set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
-  };
+  const { pref } = window.Shared;
 
   // After an update the page reloads; come back to the same place on it.
   const SCROLL = 'tlv-scroll';
@@ -28,19 +25,27 @@
   } catch {}
   const updated = () => pref.set('tlv-last-update', String(Date.now()));
 
+  // Saves new prices and shows them. Sectors looked up in the meantime are kept. When another
+  // tab has opened a different file since, this page shows that one instead.
+  function showPrices(base, next) {
+    window.TLV.updateResult(base, (saved) => ({ ...next, profiles: { ...next.profiles, ...saved.profiles } }));
+    updated();
+    reloadInPlace();
+  }
+
   // ---- refresh prices: the purchases stay, only prices are fetched again ----
   const refresh = document.getElementById('wb-refresh');
   refresh?.addEventListener('click', async () => {
     refresh.disabled = true;
     try {
-      const next = await window.Lots.refreshPrices(data, {
+      const base = window.TLV.loadResult();
+      if (!base) return location.assign('./?new');      // forgotten in another tab
+      const next = await window.Lots.refreshPrices(base, {
         fetchQuote: window.Prices.fetchQuote,
         fetchSeries: window.Prices.fetchSeries,
         onProgress: (p) => say(p.done < p.total ? t('Getting prices · {n} of {total}', { n: p.done + 1, total: p.total }) : t('Updating…')),
       });
-      window.TLV.saveResult(next);
-      updated();
-      reloadInPlace();
+      showPrices(base, next);
     } catch (err) {
       say(String(err?.message || err));
       refresh.disabled = false;
@@ -54,19 +59,20 @@
     auto.value = ['0', '5', '15', '30', '60'].includes(pref.get('tlv-auto')) ? pref.get('tlv-auto') : '0';
     let busy = false;
     async function check() {
-      if (busy || document.hidden || refresh?.disabled) return;
+      // an update reloads the page, so it waits while the share card or a sector menu is open
+      if (busy || document.hidden || refresh?.disabled || document.querySelector('dialog[open], .tm-pop:not([hidden])')) return;
       const last = Number(pref.get('tlv-last-update')) || 0;
       if (!window.Market.updateDue(Date.now(), last, every())) return;
       busy = true;
       try {
-        const next = await window.Lots.updatePrices(window.TLV.loadResult() || data, {
+        const base = window.TLV.loadResult() || data;
+        const next = await window.Lots.updatePrices(base, {
           fetchLatest: window.Prices.fetchLatest,
+          fetchQuote: window.Prices.fetchQuote,
           fetchSeries: window.Prices.fetchSeries,
           onProgress: (p) => say(p.done < p.total ? t('Updating prices · {n} of {total}', { n: p.done + 1, total: p.total }) : t('Updating…')),
         });
-        window.TLV.saveResult(next);
-        updated();
-        reloadInPlace();
+        showPrices(base, next);
       } catch (err) {
         // try again at the next interval rather than every 30 seconds
         updated();
@@ -102,7 +108,7 @@
     try {
       const template = await (await fetch('report-template', { cache: 'no-store' })).text();
       // the saved file needs only what the sell check shows, not your full history
-      const { activity, income, history, bench, benchDay, splitEvents, profiles, ...sellCheck } = data;
+      const { activity, income, history, bench, benchDay, yearEnds, benchYearEnds, profiles, ...sellCheck } = data;
       // the chart of buys and sales: date, ticker, shares, price and amount of each
       sellCheck.trades = (activity || []).filter((x) => x.type === 'BUY' || x.type === 'SELL');
       let html = template.replace('__DATA__', () => JSON.stringify(sellCheck).replace(/</g, '\\u003c'));

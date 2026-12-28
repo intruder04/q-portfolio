@@ -295,7 +295,7 @@ test('each stock\'s return since January 1, counting buys made since', () => {
     income: [{ d: '2026-04-01', t: 'AAA', amount: 30 }, { d: '2025-09-01', t: 'AAA', amount: 99 }],
     splitEvents: [],
     stocks: {
-      AAA: { name: 'A', price: 150, lots: [{ sh: 10, c: 100 }, { sh: 5, c: 130 }], series: [['2025-06-01', 100], ['2025-12-26', 120], ['2026-05-29', 150]] },
+      AAA: { name: 'A', price: 150, lots: [{ sh: 10, c: 100 }, { sh: 5, c: 130 }], series: [['2025-06-01', 100], ['2025-12-22', 120], ['2025-12-29', 125], ['2026-05-25', 150]] },
       BBB: { name: 'B', price: 60, lots: [{ sh: 4, c: 50 }], series: [['2026-01-30', 50], ['2026-05-29', 60]] },
     },
   };
@@ -306,4 +306,66 @@ test('each stock\'s return since January 1, counting buys made since', () => {
   near(r.AAA.gainPct, 430 / 1850, 1e-12);
   // BBB: all bought this year
   near(r.BBB.gainPct, (240 - 200) / 200, 1e-12);
+});
+
+// One stock and an index with weekly prices, dated Mondays as Yahoo's are.
+const oneStock = ({ asof, activity, px, index = () => 100, start = '2026-01-05', n = 8, ...more }) => ({
+  asof: `${asof} 16:00`, activity, splitEvents: [], bench: { SPY: weekly(start, n, index) },
+  stocks: { A: { price: px(n - 1), series: weekly(start, n, px), lots: [{ sh: 1, c: 1 }] } }, ...more,
+});
+
+test('a large deposit into a small portfolio is not growth', () => {
+  const data = oneStock({ asof: '2026-02-27', px: () => 100, activity: [
+    { d: '2026-01-06', type: 'BUY', t: 'A', sh: 1, price: 100, amount: 100 },
+    { d: '2026-01-13', type: 'BUY', t: 'A', sh: 1000, price: 98, amount: 98000 },      // 2% under that week's close
+  ] });
+  near(P.summary(data, P.timeline(data, 'SPY')).twr, 0, 1e-9, 'the price never moved');
+});
+
+test('shares sold during a week grow to their sale price, not to the week\'s close', () => {
+  // sold at 120 in a week that closed at 60
+  const data = oneStock({ asof: '2026-02-27', px: (i) => (i < 3 ? 100 : 60), activity: [
+    { d: '2026-01-06', type: 'BUY', t: 'A', sh: 10, price: 100, amount: 1000 },
+    { d: '2026-01-27', type: 'SELL', t: 'A', sh: 10, price: 120, amount: 1200 },
+  ] });
+  near(P.summary(data, P.timeline(data, 'SPY')).twr, 0.2, 1e-9);
+});
+
+test('a stock sold for more than the index would have been worth is ahead of it', () => {
+  const data = { ...oneStock({ asof: '2026-02-27', px: () => 100, index: (i) => 100 + 2 * i, activity: [
+    { d: '2026-01-06', type: 'BUY', t: 'B', sh: 10, price: 100, amount: 1000 },
+    { d: '2026-02-10', type: 'SELL', t: 'B', sh: 10, price: 300, amount: 3000 },       // the index is up 10%
+  ] }), realized: [{ t: 'B', d: '2026-02-10', proceeds: 3000, cost: 1000, disallowed: 0 }], history: {} };
+  const b = P.holdings(data, 'SPY').find((h) => h.t === 'B');
+  near(b.gain, 2000, 1e-9); near(b.vsMarket, 1900, 1e-9);
+  const pts = P.timeline(data, 'SPY');
+  near(P.summary(data, pts).vsMarket, 1900, 1e-9);
+  near(P.period(pts, 0, pts.length - 1).marketGain, 100, 1e-9);
+});
+
+test('this year starts from December 31\'s close, for you, the index and each stock', () => {
+  // weekly closes: 90 on December 26, 110 on January 2; 100 on December 31 itself
+  const px = (i) => [80, 90, 110, 115, 120][i];
+  const data = oneStock({ asof: '2026-01-16', start: '2025-12-15', n: 5, px, index: px,
+    activity: [{ d: '2025-12-16', type: 'BUY', t: 'A', sh: 1, price: 80, amount: 80 }],
+    yearEnds: { A: { 2025: 100 } }, benchYearEnds: { SPY: { 2025: 100 } } });
+  const pts = P.timeline(data, 'SPY'), ytd = P.period(pts, P.rangeStart(pts, 'YTD'), pts.length - 1);
+  assert.equal(ytd.from, '2025-12-31');
+  near(ytd.twr, 0.2, 1e-9); near(ytd.benchReturn, 0.2, 1e-9);
+  near(P.periodReturns(data, '2026-01-01')[0].gainPct, 0.2, 1e-9);
+  // without those closes (a result saved earlier): the last full week's
+  const { yearEnds, benchYearEnds, ...old } = data, was = P.timeline(old, 'SPY');
+  near(P.period(was, P.rangeStart(was, 'YTD'), was.length - 1).twr, 120 / 90 - 1, 1e-9);
+  near(P.periodReturns(old, '2026-01-01')[0].gainPct, 120 / 90 - 1, 1e-9);
+});
+
+test('this week is measured from last week\'s close, also after a December 31', () => {
+  const pts = ['2025-12-21', '2025-12-28', '2025-12-31', '2026-01-02'].map((d) => ({ d }));
+  assert.equal(pts[P.rangeStart(pts, 'W')].d, '2025-12-28');
+});
+
+test('months without trades are kept, so the bars are evenly spaced', () => {
+  const m = P.monthly({ activity: [{ d: '2025-11-03', type: 'BUY', amount: 5 }, { d: '2026-02-03', type: 'SELL', amount: 2 }] });
+  assert.deepEqual(m.map((x) => x.month), ['2025-11', '2025-12', '2026-01', '2026-02']);
+  assert.equal(m[1].bought, 0);
 });

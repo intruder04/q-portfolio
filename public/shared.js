@@ -1,8 +1,7 @@
 'use strict';
 {
 // Helpers shared by the parser (lots.js), the performance page (perf.js) and the sell check
-// (report-template.html). The sell check carries a copy, so a saved report works offline;
-// scripts/sync.mjs keeps that copy in step with this file.
+// (report.js). A saved report carries a copy, so it works offline (scripts/sync.mjs).
 
 // ---------- dates ----------
 const DAY_MS = 86400000;
@@ -29,6 +28,26 @@ function nyStamp(ms) {                           // 'YYYY-MM-DD HH:MM'
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 const nyDay = (ms) => nyStamp(ms).slice(0, 10);
+
+// ---------- prices and splits ----------
+// Last price on or before `iso` in a weekly series [[iso, price], ...] (oldest first).
+function priceAt(series, iso) {
+  if (!series?.length) return null;
+  let lo = 0, hi = series.length - 1, hit = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (series[mid][0] <= iso) { hit = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return hit >= 0 ? series[hit][1] : series[0][1];
+}
+
+// Prices are split-adjusted, so shares traded before a split are counted in today's units.
+// On a split day, buys come before the split and sales after it (as in the lot rebuild).
+function splitFactor(splitEvents, t, iso, buyish) {
+  let f = 1;
+  for (const s of splitEvents || []) if (s.t === t && (buyish ? s.d >= iso : s.d > iso)) f *= s.ratio;
+  return f;
+}
 
 // ---------- which shares a sale takes ----------
 // FIFO: oldest first (the IRS default). LIFO: newest first. HIFO: most expensive first.
@@ -116,6 +135,13 @@ function realizedByYear(realized) {
   return Object.values(years).sort((a, b) => (a.year < b.year ? 1 : -1));
 }
 
+// ---------- settings ----------
+// Small choices kept in this browser; reading or writing them never throws.
+const pref = {
+  get: (k) => { try { return window.localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { window.localStorage.setItem(k, v); } catch {} },
+};
+
 // ---------- hide amounts ----------
 // "Hide amounts" in the toolbar masks every dollar amount and share count, leaving
 // percentages, so a screenshot can be shared. Kept in this browser.
@@ -197,8 +223,24 @@ function svgEl(tag, attrs, parent) {
   return e;
 }
 
+// ---------- tooltip ----------
+// One floating box, shown beside the pointer and kept inside the window.
+function tooltip(box) {
+  const hide = () => { box.hidden = true; };
+  addEventListener('scroll', hide, { passive: true });
+  return {
+    hide,
+    show(html, x, y) {
+      box.innerHTML = html; box.hidden = false;
+      const w = box.offsetWidth, h = box.offsetHeight;
+      box.style.left = Math.max(8, Math.min(x + 14 + w > innerWidth ? x - w - 14 : x + 14, innerWidth - w - 8)) + 'px';
+      box.style.top = Math.max(8, Math.min(y - h - 12, innerHeight - h - 8)) + 'px';
+    },
+  };
+}
+
 const api = {
-  hidden, DAY_MS, anniversary, addDays, daysBetween, nyStamp, nyDay, sellOrder,
+  pref, tooltip, hidden, DAY_MS, anniversary, addDays, daysBetween, nyStamp, nyDay, priceAt, splitFactor, sellOrder,
   lossSale, harvest, realizedByYear,
   DEFAULT_TAX, taxRates, estimateTax,
   money, signed, compact, signedCompact, pct, signedPct, num, count, fmtDate, fmtMonth, axisDate, esc, cls, clsUsd,

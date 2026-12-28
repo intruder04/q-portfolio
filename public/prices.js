@@ -29,27 +29,46 @@
     return years < 4.9 ? '5y' : years < 9.9 ? '10y' : 'max';
   };
 
-  async function fetchQuote(symbol, sinceIso) {
-    const [full, weekly] = await Promise.all([chart(symbol, 'max', '1mo'), chart(symbol, weeklyRange(sinceIso), '1wk')]);
-    const q = full.indicators.quote[0];
-    let ath = -Infinity, athTs = 0;
-    full.timestamp.forEach((ts, i) => { const h = q.high[i]; if (h != null && h > ath) { ath = h; athTs = ts; } });
-    const wq = weekly.indicators.quote[0];
-    const series = [];
-    weekly.timestamp.forEach((ts, i) => {
-      const c = wq.close[i], day = isoDay(ts);
-      if (c != null && day >= sinceIso) series.push([day, Math.round(c * 1e4) / 1e4]);
-    });
-    const price = Number(full.meta.regularMarketPrice);
+  const rounded = (v) => Math.round(v * 1e4) / 1e4;
+  // [[day, close], ...] from an answer, oldest first, without the gaps. With `totalReturn`,
+  // closes include reinvested dividends (Yahoo's adjusted close), fair for a market index.
+  function closes(answer, totalReturn = false) {
+    const values = (totalReturn && answer.indicators.adjclose?.[0]?.adjclose) || answer.indicators.quote[0].close;
+    return answer.timestamp.map((ts, i) => [isoDay(ts), values[i]]).filter(([, c]) => c != null).map(([d, c]) => [d, rounded(c)]);
+  }
+  const closesSince = (answer, sinceIso, totalReturn) => closes(answer, totalReturn).filter(([d]) => d >= sinceIso);
+
+  // { 2025: December 31's close, ... } from monthly bars, for the years that are over.
+  // Weekly closes don't fall on it, and "this year" is measured from it.
+  function yearEnds(monthly, sinceIso, totalReturn) {
+    if (monthly.meta.dataGranularity !== '1mo') return {};    // a quarterly bar ends in February
+    const thisYear = window.Shared.nyDay(Date.now()).slice(0, 4);
+    return Object.fromEntries(closes(monthly, totalReturn)
+      .filter(([d]) => d.slice(5, 7) === '12' && d.slice(0, 4) >= sinceIso.slice(0, 4) && d.slice(0, 4) < thisYear)
+      .map(([d, c]) => [d.slice(0, 4), c]));
+  }
+
+  function currentPrice(answer, symbol) {
+    const price = Number(answer.meta.regularMarketPrice);
     if (!Number.isFinite(price)) throw new Error(t('No current price for {symbol}.', { symbol }));
+    return price;
+  }
+
+  // Everything about a stock you hold: price, all-time high, weekly and year-end closes.
+  async function fetchQuote(symbol, sinceIso) {
+    const [monthly, weekly] = await Promise.all([chart(symbol, 'max', '1mo'), chart(symbol, weeklyRange(sinceIso), '1wk')]);
+    const price = currentPrice(monthly, symbol);
+    let ath = -Infinity, athTs = 0;
+    monthly.timestamp.forEach((ts, i) => { const h = monthly.indicators.quote[0].high[i]; if (h != null && h > ath) { ath = h; athTs = ts; } });
     return {
-      prevClose: previousClose(full.meta, price),
-      name: String(full.meta.longName || full.meta.shortName || symbol).slice(0, 120),
+      prevClose: previousClose(monthly.meta, price),
+      name: String(monthly.meta.longName || monthly.meta.shortName || symbol).slice(0, 120),
       price,
-      ath: Math.round(Math.max(ath, price) * 1e4) / 1e4,
-      athDate: isoDay(athTs).slice(0, 7),
-      series,
-      time: full.meta.regularMarketTime,
+      ath: rounded(Math.max(ath, price)),
+      athDate: isoDay(price > ath ? monthly.meta.regularMarketTime : athTs).slice(0, 7),
+      series: closesSince(weekly, sinceIso),
+      yearEnds: yearEnds(monthly, sinceIso),
+      time: monthly.meta.regularMarketTime,
     };
   }
 
@@ -58,36 +77,27 @@
     const prev = Number(meta.regularMarketPreviousClose);
     if (Number.isFinite(prev) && prev > 0) return prev;
     const change = Number(meta.regularMarketChangePercent);
-    return Number.isFinite(change) ? Math.round((price / (1 + change / 100)) * 1e4) / 1e4 : null;
+    return Number.isFinite(change) ? rounded(price / (1 + change / 100)) : null;
   }
 
-  // Weekly closes since `sinceIso`, and the last trading day's change. With `totalReturn`,
-  // closes include reinvested dividends (Yahoo's adjusted close), fair for a market index.
+  // Weekly and year-end closes since `sinceIso`, and the last trading day's change: for a
+  // market index (`totalReturn`) or a stock you no longer own.
   async function fetchSeries(symbol, sinceIso, totalReturn = false) {
-    const weekly = await chart(symbol, weeklyRange(sinceIso), '1wk');
-    const closes = (totalReturn && weekly.indicators.adjclose?.[0]?.adjclose) || weekly.indicators.quote[0].close;
-    const series = [];
-    weekly.timestamp.forEach((ts, i) => {
-      const c = closes[i], day = isoDay(ts);
-      if (c != null && day >= sinceIso) series.push([day, Math.round(c * 1e4) / 1e4]);
-    });
+    const [weekly, monthly] = await Promise.all([
+      chart(symbol, weeklyRange(sinceIso), '1wk'),
+      chart(symbol, 'max', '1mo').catch(() => null),         // only for the year-end closes
+    ]);
+    const series = closesSince(weekly, sinceIso, totalReturn);
     if (!series.length) throw new Error(t('No price history for {symbol}.', { symbol }));
     const price = Number(weekly.meta.regularMarketPrice), prev = previousClose(weekly.meta, price);
-    return { series, dayChange: prev ? price / prev - 1 : null };
+    return { series, yearEnds: monthly ? yearEnds(monthly, sinceIso, totalReturn) : {}, dayChange: prev ? price / prev - 1 : null };
   }
 
   // Today's price and the weekly history in one lookup: what an automatic update needs.
   async function fetchLatest(symbol, sinceIso) {
     const weekly = await chart(symbol, weeklyRange(sinceIso), '1wk');
-    const wq = weekly.indicators.quote[0];
-    const series = [];
-    weekly.timestamp.forEach((ts, i) => {
-      const c = wq.close[i], day = isoDay(ts);
-      if (c != null && day >= sinceIso) series.push([day, Math.round(c * 1e4) / 1e4]);
-    });
-    const price = Number(weekly.meta.regularMarketPrice);
-    if (!Number.isFinite(price)) throw new Error(t('No current price for {symbol}.', { symbol }));
-    return { price, prevClose: previousClose(weekly.meta, price), series, time: weekly.meta.regularMarketTime };
+    const price = currentPrice(weekly, symbol);
+    return { price, prevClose: previousClose(weekly.meta, price), series: closesSince(weekly, sinceIso), time: weekly.meta.regularMarketTime };
   }
 
   // A stock's sector and industry (funds have none).

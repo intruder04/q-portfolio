@@ -28,7 +28,7 @@ On the report, the toolbar fits on one line on a laptop screen; the icon buttons
 
 The **Performance** tab shows how your stocks have done, compared with the market:
 
-- **Your gains** today (the last trading day), last week, this year, and over the last *N* years (type a number). Gains don't count money you added; each shows your time-weighted return next to the index's.
+- **Your gains** today (the last trading day), this week, this year, and over the last *N* years (type a number). Gains don't count money you added; each shows your time-weighted return next to the index's.
 - **What you own:** a treemap of your stocks, each tile sized by its share of your portfolio and grouped by sector (funds together). Switch **Color** to **Gain** to shade tiles from red to green by how far each is above or below what you paid. Hover a tile for its industry, value, gain and long-term shares. **Click a tile to change its sector** (for example, to count a stock as Technology); your choices are kept in this browser. Holdings under 1.5% are drawn at 1.5% so they stay visible, with their real share on the label.
 - **Totals:** value now, total gain (including dividends), how far ahead of or behind the market you are, your yearly (money-weighted) return, and the largest drop from a previous high, with how far you've come back since the low and whether you're above that high again.
 - **Your stocks against the market:** weekly value of your stocks, the same money put into an index on the same days, and what you put in, with **every week's buys and sales as bars on the same timeline** (hover for the stocks). Switch to **Return (%)** for time-weighted growth, which ignores when you added money and is the fair comparison with an index. Periods: 6M, YTD, 1Y, 2Y, All.
@@ -146,12 +146,14 @@ src/worker.mjs              serves the site, adds security headers, answers /api
 src/chart.mjs               checks price and sector requests
 wrangler.jsonc              Cloudflare settings (logs off, every request through the Worker)
 public/index.html, app.css  start page: drop zone and theme picker
-public/shared.js            helpers every page uses: dates, sale order, tax estimate, number formats, charts
+public/shared.js            helpers every page uses: dates, splits, sale order, tax estimate, number formats, settings, tooltip, charts
+public/i18n.js              English and Russian text, and the language switch
 public/base.css             styles both result pages share
 public/start.js             reads the file in the browser and builds the result
-public/report-template.html the report; also what Save report downloads
+src/report.html             the sell check page; public/report.js draws it, public/report.css styles it
 public/report-boot.js       shows the saved result on the sell check
 public/performance.html     the performance page; perf.js draws it, perf.css styles it
+public/treemap.js           its "What you own" treemap
 public/perf-calc.js         performance math: weekly value, same money in the index, returns
 public/toolbar.js           the results toolbar: Refresh prices, automatic updates, Hide amounts, Save report, Forget
 public/share.js             the share card: returns as an image, percentages only
@@ -162,11 +164,11 @@ public/web.css              report toolbar styles
 public/lots.js              QFX parsing, tax-lot rebuild and wash sales
 public/prices.js            asks /api/chart for prices
 scripts/themes.mjs          color themes
-scripts/sync.mjs            generates themes.css, theme-list.js, report.html, report.js and both pages' toolbar
+scripts/sync.mjs            generates themes.css, theme-list.js, report.html, report-template.html and both pages' toolbar
 test/                       tests, using made-up exports in test/fixtures
 ```
 
-`public/themes.css`, `theme-list.js`, `report.html` and `report.js` are generated before every run and deploy, so edit `scripts/themes.mjs` and `public/report-template.html` instead. The template keeps its own copies of the themes, `base.css` and `shared.js` (so a saved report works offline); the build refreshes them. Pages name their files with `?v=<fingerprint>`, so after a deploy a browser never mixes old and new files. Real exports (`*.qfx`, `*.ofx`) and downloaded reports are ignored by git.
+`public/themes.css`, `theme-list.js`, `report.html` and `report-template.html` are generated before every run and deploy, so edit `scripts/themes.mjs` and `src/report.html` instead. `report-template.html` is what **Save report** fills in: the same page with its styles and scripts inlined, so the saved file works offline. Pages name their files with `?v=<fingerprint>`, so after a deploy a browser never mixes old and new files. Real exports (`*.qfx`, `*.ofx`) and downloaded reports are ignored by git.
 
 ## License
 

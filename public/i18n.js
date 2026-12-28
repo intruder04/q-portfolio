@@ -11,8 +11,7 @@
 //     - any other text, and title / aria-label / placeholder, is looked up as written
 //
 // Add ?i18n to a page's address to list untranslated text in the console.
-// The sell check carries a copy of this file, so a saved report works offline;
-// scripts/sync.mjs keeps that copy in step.
+// A saved report carries a copy of this file, so it works offline (scripts/sync.mjs).
 
 const KEY = 'tlv-lang';
 const LANGS = ['en', 'ru'];
@@ -129,6 +128,7 @@ const RU = {
   'Total US market': 'Весь рынок США',
   'Nasdaq 100': 'Nasdaq 100',
   'total US market': 'VTI (весь рынок США)',
+  'VTI (total US market)': 'VTI (весь рынок США)',
   'Period': 'Период',
   '6M': '6 мес',
   'YTD': 'С нач. года',
@@ -144,7 +144,7 @@ const RU = {
     'Этот результат сохранён до появления страницы доходности, поэтому в нём нет истории покупок. Загрузите ту же выгрузку ещё раз — она добавится.',
   'Upload your file': 'Загрузить файл',
   'Your gains': 'Ваша прибыль',
-  'Last week': 'За неделю',
+  'This week': 'За эту неделю',
   'Last': 'За последние',
   'years': 'лет',
   '#gains-note': 'Прибыль не учитывает внесённые или выведенные деньги; дивиденды считаются прибылью. Проценты — доходность, взвешенная по времени, рядом с доходностью индекса за тот же период.',
@@ -178,8 +178,8 @@ const RU = {
   'Amount': 'Сумма',
   '#how-value': '<b>Стоимость</b> — акции на каждую неделю, умноженные на цену закрытия той недели с поправкой на сплиты; последняя точка — по сегодняшним ценам. Деньги на счёте не учитываются, только акции.',
   '#how-put-in': '<b>Вложено</b> — потрачено на покупки минус получено от продаж. Покупки на дивиденды считаются вложенными деньгами, а дивиденды — прибылью, так что ничего не считается дважды.',
-  '#how-market': '<b>Те же деньги в рынке</b> — покупаем индекс на сумму каждой покупки в тот же день и продаём на сумму каждой продажи. Цены индекса включают реинвестированные дивиденды. Это самое честное «а что если»: те же суммы в те же дни.',
-  '#how-return': '<b>Доходность (%)</b> взвешена по времени: она показывает, как росли ваши акции, без учёта того, когда вы вносили деньги, поэтому именно её правильно сравнивать с индексом. <b>Ваша годовая доходность</b> взвешена по деньгам: сколько в год принёс ваш реальный выбор моментов.',
+  '#how-market': '<b>Те же деньги в рынке</b> — покупаем индекс на сумму каждой покупки в тот же день и продаём на сумму каждой продажи, пока там есть деньги. Цены индекса включают реинвестированные дивиденды. Это самое честное «а что если»: те же суммы в те же дни.',
+  '#how-return': '<b>Доходность (%)</b> взвешена по времени: она показывает, как росли ваши акции, без учёта того, когда вы вносили деньги (акции учитываются с первого недельного закрытия после покупки), поэтому именно её правильно сравнивать с индексом. <b>Ваша годовая доходность</b> взвешена по деньгам: сколько в год принёс ваш реальный выбор моментов.',
   '#how-drop': '<b>Наибольшая просадка</b> — самое большое падение от предыдущего максимума доходности, взвешенной по времени.',
   'Prices come from Yahoo Finance. A stock that\'s no longer listed uses the prices you traded at.': 'Цены — из Yahoo Finance. Для акций, которых больше нет на бирже, берутся цены ваших сделок.',
   'This is a record of past results, not tax or investment advice.': 'Это запись прошлых результатов, а не налоговая или инвестиционная рекомендация.',
@@ -395,6 +395,10 @@ const RU = {
   'Current prices and all-time highs come from Yahoo Finance when this report was made. The all-time high is the highest intraday price ever, adjusted for splits. The verdicts use simple cutoffs; being near a high doesn\'t predict where a price goes next.':
     'Текущие цены и исторические максимумы взяты из Yahoo Finance на момент создания отчёта. Исторический максимум — самая высокая внутридневная цена за всё время с поправкой на сплиты. Выводы используют простые пороги; близость к максимуму не говорит, куда пойдёт цена дальше.',
   'This is a holding-period and tax estimate, not tax or investment advice.': 'Это оценка срока владения и налога, а не налоговая или инвестиционная рекомендация.',
+  '{ticker}: {n} shares moved in on {date} without their cost or purchase date, so that date and that week\'s price are used':
+    '{ticker}: {date} зачислено {n} акций без цены и даты покупки, поэтому взяты эта дата и цена той недели',
+  '{ticker}: {n} shares moved in on {date} without their cost, so all of their value counts as gain':
+    '{ticker}: {date} зачислено {n} акций без цены покупки, поэтому вся их стоимость считается прибылью',
   '{ticker}: sold {n} more shares than bought on {date}': '{ticker}: {date} продано на {n} акций больше, чем куплено',
   'Purchases come from your Quicken export. Every buy and sell was replayed': 'Покупки взяты из вашей выгрузки Quicken. Каждая покупка и продажа воспроизведена',
   ', including {splits} ({list})': ', включая {splits} ({list})',

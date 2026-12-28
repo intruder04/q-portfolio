@@ -11,7 +11,9 @@
   if (!open || !dlg) return;
   const P = window.PerfCalc, S = window.Shared;
   const tr = S.t;                                // text in the chosen language (i18n.js)
-  const BENCH = { SPY: 'S&P 500', QQQ: 'Nasdaq 100', VTI: tr('total US market') };
+  // the index's name as it fits in labels and columns; the headline says it in full
+  const BENCH = { SPY: 'S&P 500', QQQ: 'Nasdaq 100', VTI: 'VTI' };
+  const FULL_NAME = { VTI: tr('VTI (total US market)') };
   const $ = (id) => document.getElementById(id);
   const say = (text) => { $('share-status').textContent = text; };
 
@@ -36,7 +38,7 @@
         benchDrop: P.maxDrawdown(pts.map((p) => p.bench)).drawdown,
       };
     };
-    const base = { data, name: BENCH[bench], asof: data.asof.slice(0, 10) };
+    const base = { data, name: BENCH[bench], fullName: FULL_NAME[bench] || BENCH[bench], asof: data.asof.slice(0, 10) };
     if (span === 'year') {
       const year = data.asof.slice(0, 4), ytd = per('YTD');
       return {
@@ -100,7 +102,7 @@
         const ahead = x.mine - x.theirs;
         const badge = Math.abs(ahead) < 0.0005 ? tr('Same return as the {index}', { index: B })
           : tr(ahead > 0 ? '{pct} more return than the {index}' : '{pct} less return than the {index}', { pct: S.pct(Math.abs(ahead)), index: B });
-        const idx = `${B}: ${p(x.theirs)}`;
+        const idx = `${x.fullName}: ${p(x.theirs)}`;
         const idxW = textWidth(idx, z.body), bw = textWidth(badge, z.small, 600) + z.small * 1.6, bh = z.small * 1.9;
         const base = y + z.label + 8 + z.hero * 0.82;            // the big number's baseline
         const line = base + z.body * 1.9;                          // the index's baseline
